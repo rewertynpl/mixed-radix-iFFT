@@ -2,6 +2,8 @@
 universal mixed radix fast fourier transform FFT c++ source code radix-2 radix-3 radix-4 radix-5 radix-7 radix-11 
 created 29.6.2017
 
+double (*tab)[10];
+
 author copyright marcin matysek (r)ewertyn.PL
 
 marcin.rewertyn@gmail.com
