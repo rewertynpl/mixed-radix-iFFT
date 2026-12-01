@@ -504,7 +504,7 @@ for (int i=0;i<N;i++)
      tab[j].imag(tab2[j].imag()*2/N);
     }
 
-    delete tab2;
+    delete [] tab2;//repaired
 }
 //////////////////
 
@@ -2065,7 +2065,12 @@ void fun_fourier_transform_FFT_radix_5_stg_first(std::complex<double> tab[],int 
           tmp1=w[0]*tab[i+0*stg_first];
           tmp2=w[1]*tab[i+1*stg_first];
           tmp3=w[2]*tab[i+2*stg_first];
-          tmp4=w[4]*tab[i+3*stg_first];
+		  	  
+            //error
+		    //tmp4=w[4]*tab[i+3*stg_first];
+		  //repaired	
+          tmp4=w[3]*tab[i+3*stg_first];
+  
           tmp5=w[4]*tab[i+4*stg_first];
 
           tmp33=z_rx5[0]*tmp1;
@@ -3521,7 +3526,12 @@ void fun_inverse_fourier_transform_FFT_radix_5_stg_first(std::complex<double> ta
           tmp1=w[0]*tab[i+0*stg_first];
           tmp2=w[1]*tab[i+1*stg_first];
           tmp3=w[2]*tab[i+2*stg_first];
-          tmp4=w[4]*tab[i+3*stg_first];
+		  
+		    //error
+		    //tmp4=w[4]*tab[i+3*stg_first];
+		  //repaired	
+          tmp4=w[3]*tab[i+3*stg_first];
+		  
           tmp5=w[4]*tab[i+4*stg_first];
 
           tmp33=z_rx5[0]*tmp1;

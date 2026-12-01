@@ -401,7 +401,7 @@ for (int i=0;i<N;i++)
      tab[j].imag(tab2[j].imag()*2/N);
     }
 
-    delete tab2;
+    delete [] tab2;//repaired
 }
 //////////////////
 

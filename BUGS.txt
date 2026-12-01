@@ -1,4 +1,16 @@
-ERROR:
-delete tab2;
+ERROR_01 in void fun_fourier_transform_DFT(int N,std::complex<double> tab[]):
+  delete tab2;
 CORRECT:
-delete [] tab2;
+  delete [] tab2;
+
+ERROR_02 in void fun_fourier_transform_FFT_radix_5_stg_first(std::complex<double> tab[],int stg_first,double fi2,double  (*z)[2])
+    //error
+    //tmp4=w[4]*tab[i+3*stg_first];
+  //repaired	
+  tmp4=w[3]*tab[i+3*stg_first];
+
+ERROR_03 in void fun_inverse_fourier_transform_FFT_radix_5_stg_first(std::complex<double> tab[],int stg_first,double fi2,std::complex<double> z_rx5[])
+    //error
+    //tmp4=w[4]*tab[i+3*stg_first];
+  //repaired	
+  tmp4=w[3]*tab[i+3*stg_first];
