@@ -120,7 +120,7 @@ The three entries in `BUGS.txt` are historical. The v2 source already uses `dele
 
 ## Worksheets and license
 
-The original worksheets let students follow the calculations cell by cell. [Four inverse-transform methods in OpenOffice][ods] · [Original ODS download][oldods] · [Radix-2 DIT spreadsheet][xlsx].
+The original worksheets let students follow the calculations cell by cell. [Four inverse-transform methods in OpenOffice][ods].
 
 The repository includes the [MIT license](./LICENSE) and [the author's additional notices](./COPYING.txt).
 
