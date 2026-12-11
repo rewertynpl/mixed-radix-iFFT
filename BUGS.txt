@@ -14,3 +14,22 @@ ERROR_03 in void fun_inverse_fourier_transform_FFT_radix_5_stg_first(std::comple
     //tmp4=w[4]*tab[i+3*stg_first];
   //repaired	
   tmp4=w[3]*tab[i+3*stg_first];
+
+
+need repair:
+ERROR_04 in  int radix_base(int N,int stg[])
+   missing:
+            else if(fmod(M,11)<=epsilon1)
+            {
+                k++;
+                M=M/11.0;
+                stg[k]=11;
+            }
+
+need repair:
+ERROR_05 
+When N = 0, the factorization routine writes past the end of the stage array. Zero remains divisible by 97 on every iteration. Check the input length before starting the calculation.
+
+need repair:
+ERROR_06 
+In the reference DFT, the product i*j can overflow a signed 32-bit int when N >= 46342. Cast at least one operand to a wider type before multiplying.
