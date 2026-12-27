@@ -16,20 +16,175 @@ ERROR_03 in void fun_inverse_fourier_transform_FFT_radix_5_stg_first(std::comple
   tmp4=w[3]*tab[i+3*stg_first];
 
 
-need repair:
 ERROR_04 in  int radix_base(int N,int stg[])
-   missing:
+   missing in the original v2 planner:
             else if(fmod(M,11)<=epsilon1)
             {
                 k++;
                 M=M/11.0;
                 stg[k]=11;
             }
+CORRECT:
+  The original divisor chain now includes 11 between 13 and 7. The quicker
+  planner already supported 11. Keep the existing radix-4 preference.
+  Check N=11, 22 and 121 in both variants, and N=143 in the wide variant.
 
-need repair:
 ERROR_05 
 When N = 0, the factorization routine writes past the end of the stage array. Zero remains divisible by 97 on every iteration. Check the input length before starting the calculation.
+CORRECT:
+  Both planners reject N <= 0 before division or a stage write. FFT,
+  iFFT, permutation and reference DFT validate their inputs before use.
+  Nonpositive lengths and null sample pointers raise std::invalid_argument.
+  In a test copy of each demo, N=-1 and N=0 exited with status 1 before
+  the first DFT. N=1 completed successfully. For positive unsupported
+  lengths see ERROR_07.
 
-need repair:
 ERROR_06 
 In the reference DFT, the product i*j can overflow a signed 32-bit int when N >= 46342. Cast at least one operand to a wider type before multiplying.
+CORRECT in both reference DFTs:
+  Widen an index before multiplying inside the original double loop.
+  At k=n=46341, the product is 2147488281 and its remainder modulo 46342 is 1.
+  The --large-dft regression checks all 46342 bins of a last-sample impulse.
+
+ERROR_07 in FFT, iFFT and fun_inverse_table_FFT:
+  The unsupported-factor branch of radix_base set k=0 and broke out of the
+  loop, returning the same stage count as a valid N=1. For a unit impulse at index
+  zero, quicker at N=13 and 26 and wide at N=101 and 202 returned bin 1
+  equal to zero; only bin 0 was scaled to 2/N. The wide iFFT scaled the
+  input by 0.5. The permutation silently returned. At N=101 both demos
+  reached the DFT despite calling the planner before allocation.
+CORRECT in both sources:
+  Throw std::invalid_argument in the existing unsupported-factor branch.
+  FFT and permutation (also wide iFFT) preserve every input sample on
+  rejection. Verified at quicker N=13,26,1430 and wide N=101,202,11110.
+  Both demos configured for N=101 exited with status 1 before the DFT;
+  N=1 still completed with an empty plan. The direct DFT accepts N=101.
+
+ERROR_08 in the single-sample transform:
+  With N=1 there was no first butterfly to apply the global phase.
+CORRECT:
+  Forward returns 2*x[0]*exp(-i*fi). Inverse returns 0.5*x[0]*exp(+i*fi).
+  An empty plan and an identity permutation are valid for this length.
+
+ERROR_09 in both demonstration comparisons:
+  Counting matches across different indices accepted swapped or repeated
+  bins. The programs returned success independently of the numerical result.
+CORRECT:
+  Compare actual[i] with expected[i] after permutation and report the
+  largest complex absolute error and its index. Check reconstruction
+  separately in v2. Reject a nonfinite difference or an exceeded tolerance.
+  Example: [1,2,1,2] fails against [1,1,2,2] at indices 1 and 2.
+  Verified with temporary copies of the real demos: swapping bins 1 and 2
+  after the forward permutation produced exit status 1 in both programs.
+  Swapping reconstructed samples 1 and 2 also failed the wide inverse check.
+
+ERROR_10 in the v2 inverse report and both demos' output handling:
+  main closed file3 before writing inverse diagnostics. An unsuccessful
+  open or final write could also leave a successful process status.
+CORRECT:
+  Keep 1.txt open through the last comparison. Check open and close and
+  exit with an error on failure. The regression reads the completed report.
+
+ERROR_11 in the four generic v2 kernels and Windows-only demo code:
+  The kernels used runtime-sized local arrays. Both sources included
+  conio.h, and quicker invoked the Windows pause command unconditionally.
+CORRECT:
+  Use standard C++17 storage for the generic butterflies. Remove the
+  unused header. Guard interactive pauses by platform and NO_PAUSE.
+  Build each standalone source with -std=c++17 -pedantic-errors.
+
+ERROR_12 in both reference DFTs, phase argument:
+  The local phase variable was constructed but unused. Both sin
+  and cos received the sum of the bin angle and fi. With N=5,
+  fi=1e20 and x[1]=1 as the only nonzero sample, bin 1 had absolute
+  error 0.4702282018 in each direct DFT. Each ordered FFT had error
+  below 6e-17 in that bin against the independent formula.
+CORRECT in both sources:
+  Compute cos and sin of the bin angle inside the original inner loop.
+  Multiply each scaled output by the existing phase once. At the same
+  N=5, fi=1e20 and impulse position, the bin-1 error fell to 3.973e-18;
+  the maximum over all five bins was 1.168e-16 for each reference DFT.
+
+ERROR_13 in forward normalization and large intermediate sums:
+  At N=2 and fi=0 a single real sample of 1e308 at index 0 produced
+  infinity instead of 1e308. The old multiplication by 2 preceded the
+  division by N. Unnormalised intermediate sums could also overflow.
+CORRECT:
+  Multiply the component by (2.0/N). The N=2 impulse now has a finite result.
+OPEN LIMITATION:
+  Before this final multiplier, an unnormalised sum can still overflow.
+  Example: N=4, four real inputs of 0.30*DBL_MAX, expected DC=0.60*DBL_MAX.
+  This returned a nonfinite DC component in both FFTs, both reference DFTs
+  and the wide inverse at fi=0 with MinGW-w64 GCC 15.1.
+  Intermediate rotations can also round subnormal components to zero.
+  The original butterflies and their double-precision accumulation are preserved.
+
+ERROR_14 in both demonstration programs:
+  Opening the unused output stream for 2.txt truncated an existing
+  file even though the program never wrote a record to it.
+CORRECT:
+  Open the existing 2.txt stream in append mode. Run the demonstration beside
+  a pre-existing 2.txt and verify its original bytes after exit.
+
+ERROR_15 in FFT workspace allocation and the permutation:
+  The FFTs allocated an unused N-element array. The wide variant allocated
+  weight tables for all large radices even for a two-point transform.
+  A later allocation failure could leave earlier raw allocations unreleased.
+OPEN LIMITATION:
+  The original raw allocations, including the per-radix weight tables,
+  are retained. The allocation-failure path has no exception cleanup
+  for previous successful allocations. Evidence: source inspection.
+
+ERROR_16 in diffclock in both demos:
+  CLOCKS_PER_SEC/1000 used integer division. Depending on the clock rate
+  it could truncate the milliseconds conversion or produce a zero divisor.
+CORRECT:
+  Convert the elapsed ticks with 1000.0*(finish-start)/CLOCKS_PER_SEC.
+
+ERROR_17 in fun_inverse_bits_radix_4 in the wide source:
+REQUIRES REPAIR:
+  The length and pointer guard is present. The body then sets remaining=N
+  and returns. Labels 0..15 at N=16 leave slot 1 equal to 1; it should
+  contain 4. N=8 also returns normally. The normal FFT/iFFT path calls
+  the separate, working fun_inverse_table_FFT.
+  Repair: divide remaining by 4 while divisible, reject a remainder
+  other than 1 with std::invalid_argument, then call fun_inverse_table_FFT.
+  Check all slots at N=16 and rejection without mutation at N=8.
+
+
+Verification of supported mixed lengths
+  python tests/run_fft_tests.py --random-mixes
+  MinGW-w64 GCC 15.1, strict C++17, -O2. Each standalone demo also ran.
+  All supported N <= 420 with at least two different planner radices,
+  plus 7*10*11 and, for the wide variant, 29*10*11;
+  complex samples from mt19937 seed 20261227, freshly drawn at phase 0,
+  0.37 and one pseudorandom phase per length. Every bin was compared.
+  Quicker: 106 plans, 318 trials, 55422 bins per comparison. Maximum
+  |FFT-DFT| 4.3099e-14; against independent long-double DFT, FFT
+  6.0755e-16 and production DFT 4.3199e-14.
+  Wide: 292 plans, 876 trials, 194160 bins per comparison. Maximum
+  |FFT-DFT| 1.2695e-13; against the independent DFT, FFT 6.4782e-15
+  and production DFT 1.2699e-13. Independent inverse on random spectra
+  3.9976e-13; forward/inverse reconstruction 5.4506e-14.
+  Normal regression: quicker passed (76 lengths at two phases and full
+  65536-bin impulse). Wide passed unsupported-length checks and stopped
+  at the separate radix-4 digit-reversal check (ERROR_17).
+
+Verification of all one-, two- and three-factor combinations
+  python tests/run_fft_tests.py --radix-combinations
+  Tested every distinct N formed from one, two or three integers in
+  [2,97], including repeated and composite factors. The API takes N,
+  so equal products share one plan and one numerical test per direction.
+  At N=6 the plan is [3,2]; N=10 gives [5,2]. Both variants accept
+  7*10*11=770 as [11,7,5,2]. Wide accepts 29*10*11=3190 as [29,11,5,2];
+  quicker rejects 3190 because it cannot factor 29.
+  Quicker: 1972 accepted lengths ran forward, 42630 rejected as expected.
+  Wide: all 44602 lengths ran forward and inverse, through N=97^3=912673.
+  For each direction the ordered result was compared with the analytic
+  DFT of two complex impulses at phase -0.37: all bins through N=256
+  and up to 12 selected bins above it. Maximum absolute errors:
+  quicker FFT 4.2625e-16; wide FFT 1.2420e-15, iFFT 4.7722e-14.
+  A separate dense random spot check at N=912673 (mt19937 seed 495170
+  for the sweep, phase -0.83) compared 12 bins to direct long-double
+  sums in each direction. Max FFT error 7.87594e-17, independent iFFT
+  error 1.63453e-11; all 912673 reconstructed samples within 8.82812e-14.
