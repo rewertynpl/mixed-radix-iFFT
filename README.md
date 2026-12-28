@@ -2,10 +2,7 @@
 
 A good first breakpoint is the line that writes the second output of the radix-2 butterfly. Two samples have gone in. One slot now holds their sum, the other their difference. You can stop here, check the two numbers on paper, and then follow those same slots through the rest of the transform. Marcin Matysek wrote out the stages, the complex rotations and the final index permutation so that a student can inspect each operation.
 
-| Open this file | What to look for |
-| --- | --- |
-| [Forward and inverse FFT](./universal_mixed_radix_fft_ifft_max_radix_97.cpp) | Start here. The first radix-2 butterfly uses `std::complex<double>`, so each product fits on one line. The same file contains the direct DFT, the forward FFT, the inverse FFT and the reordering routine. |
-| [“Quicker” forward FFT](./universal_mixed_radix_fft_2_3_4_5_7_11_quicker_version_test.cpp#L1316-L1345) | Read the same butterfly a second time. Here the two columns of `w` hold the real and imaginary parts. You can see the four real products that make up one complex multiplication. |
+Open [universal_mixed_radix_fft_ifft_max_radix_97.cpp](./universal_mixed_radix_fft_ifft_max_radix_97.cpp). Begin with its two-input butterfly, follow the six-sample example below, then use the direct DFT in the same file to check the ordered spectrum.
 
 ## Start with two samples and turn the phase knob
 
@@ -68,6 +65,8 @@ int main() {
 }
 ```
 
+**Optional comparison.** Once you can trace the radix-2 butterfly above, look at [the same butterfly in the “quicker” version](./universal_mixed_radix_fft_2_3_4_5_7_11_quicker_version_test.cpp#L1316-L1345). Where the radix-97 file writes one complex multiplication, the other version writes out the real and imaginary products separately. Try expanding `(a + ib)(c + id)` on paper and matching the terms to those assignments.
+
 ## Run the supplied demo
 
 The forward/inverse demo sets `N = 2*3*4*5`. The planner selects 5, 4, 3 and 2 in that order. Build with debug symbols and step from the first radix-5 stage to the next butterfly. The following PowerShell commands run the supplied `main` in its own output directory for `1.txt` and `2.txt`.
@@ -106,12 +105,10 @@ For `Fs = 22000 Hz` and `N = 32768`, use the unrounded spacing `0.67138671875 Hz
 
 universal mixed radix fast fourier transform FFT c++ source code radix-2 radix-3 radix-4 radix-5 radix-7 radix-11 created 29.6.2017
 
-Historical array declaration: `double (*tab)[10];`
-
 author copyright marcin matysek (r)ewertyn.PL
 
 [marcin.rewertyn@gmail.com](mailto:marcin.rewertyn@gmail.com)
 
 open-source
 
-[Earlier source versions](./archieve) · [Bug history](./BUGS.txt) · [Four inverse-transform methods in OpenOffice](./special/inverse%20fourier%20transform%20iDFT%20ifft%204%20methods%20in%20open%20office%20%20%20something%20extra.ods) · [MIT license](./LICENSE) · [Additional notices](./COPYING.txt).
+[Bug history](./BUGS.txt) · [Four inverse-transform methods in OpenOffice](./special/inverse%20fourier%20transform%20iDFT%20ifft%204%20methods%20in%20open%20office%20%20%20something%20extra.ods) · [MIT license](./LICENSE) · [Additional notices](./COPYING.txt).
