@@ -1,30 +1,52 @@
-universal mixed radix fast fourier transform FFT c++ source code radix-2 radix-3 radix-4 radix-5 radix-7 radix-11 created 29.6.2017
+# A mixed-radix FFT you can trace by hand
 
-double (*tab)[10];
+A good first breakpoint is the line that writes the second output of the radix-2 butterfly. Two samples have gone in. One slot now holds their sum, the other their difference. You can stop here, check the two numbers on paper, and then follow those same slots through the rest of the transform. Marcin Matysek wrote out the stages, the complex rotations and the final index permutation so that a student can inspect each operation.
 
-author copyright marcin matysek (r)ewertyn.PL
+| Open this file | What to look for |
+| --- | --- |
+| [Forward and inverse FFT](./universal_mixed_radix_fft_ifft_max_radix_97.cpp) | Start here. The first radix-2 butterfly uses `std::complex<double>`, so each product fits on one line. The same file contains the direct DFT, the forward FFT, the inverse FFT and the reordering routine. |
+| [“Quicker” forward FFT](./universal_mixed_radix_fft_2_3_4_5_7_11_quicker_version_test.cpp#L1316-L1345) | Read the same butterfly a second time. Here the two columns of `w` hold the real and imaginary parts. You can see the four real products that make up one complex multiplication. |
 
-[marcin.rewertyn@gmail.com](mailto:marcin.rewertyn@gmail.com)
+## Start with two samples and turn the phase knob
 
-open-source
+Use `N = 2` and input `[1, 3]`. A *butterfly* is the small calculation that reads a group of inputs and writes the group's outputs. In this one, `z[0]` is 1 and `z[1]` is −1 (up to rounding). Watch `w`, `tmp1`, `tmp2` and then `tab` in that order. [Forward radix-2 butterfly](./universal_mixed_radix_fft_ifft_max_radix_97.cpp#L2012-L2033).
 
-# A mixed-radix FFT and its inverse, step by step
+| At the breakpoint | `fi = 0` | `fi = π/2` |
+| --- | --- | --- |
+| First-stage weights `w[0]` and `w[1]` | both 1 | both −i |
+| Weighted inputs `tmp1` and `tmp2` | 1, 3 | −i, −3i |
+| First output, their sum | 4 | −4i |
+| Second output, their difference | −2 | 2i |
 
-How does a sample at index 3 contribute to frequency bin 1? This C++ program lets a student follow it from the input array through a small DFT, a complex rotation, a second butterfly and the final permutation. The same file contains the direct DFT, the forward FFT and the inverse FFT. The historical declaration `double (*tab)[10]` above denotes a pointer to an array of ten doubles. The v2 routines operate on an array of `std::complex<double>`. [Read the v2 source][v2].
+Here is the implementation detail behind `fi`. The forward routine passes `fi2 = fi` to the **first stage**. Each input of that stage receives the same weight, built from `cos(0 + fi2)` for its real part and `-sin(0 + fi2)` for its imaginary part. The butterfly multiplies its inputs by that weight **before adding them**. Every later sum therefore carries that one rotation. Later stages calculate their own position-dependent weights from the stage indices. You can see this change by comparing the two radix-2 routines. [First-stage dispatch](./universal_mixed_radix_fft_ifft_max_radix_97.cpp#L1061-L1078) · [Later-stage weights](./universal_mixed_radix_fft_ifft_max_radix_97.cpp#L1319-L1358).
 
-The mathematics follows the Cooley–Tukey factorization. The teaching contribution is the way the implementation exposes the arithmetic. The code constructs roots of unity with `cos` and `sin` and reuses them from tables. For radix 5, you can read the five weighted sums side by side. For radix 97, you can follow the same idea in two nested loops. The separate reordering routine makes it possible to inspect exactly where each frequency bin lands. [Cooley and Tukey, 1965][paper] · [Radix-5 sums][five] · [Generic sums][generic].
+The inverse first stage uses **positive** sine. In the right column, multiplying `[−4i, 2i]` by `i` gives `[4, −2]`. Their sum and difference are `[2, 6]`. The final inverse scale of `0.5` recovers `[1, 3]`. For a general supported length the forward scale is `2.0/N`, which happens to be 1 in this example. The phase changes the complex values while they occupy the same slots. Moving values between slots is a separate step, illustrated below. [Inverse first stage](./universal_mixed_radix_fft_ifft_max_radix_97.cpp#L3478-L3499) · [Forward scale](./universal_mixed_radix_fft_ifft_max_radix_97.cpp#L1289-L1295) · [Inverse scale](./universal_mixed_radix_fft_ifft_max_radix_97.cpp#L3030-L3036).
 
-## Trace six samples by hand
+There is a second way to check this in the same file. The **reference DFT** forms each whole sum, scales it, then applies `phase`. The FFT folds the common rotation into the first butterfly instead. The two placements give the same result because multiplying a sum by a common factor is equivalent to multiplying each term by it. [Reference DFT](./universal_mixed_radix_fft_ifft_max_radix_97.cpp#L527-L555).
 
-Set `fi = 0` and take one turn around the unit circle in six samples, `x[n] = exp(2πin/6)`. This signal contains exactly one positive-frequency tone. Its peak belongs in bin 1.
+## Read a larger butterfly one row at a time
 
-1. **Factor the length.** For `N = 6`, `radix_base` selects stages 3 and 2, in that order. The first-stage stride is `6 / 3 = 2`. [Factor selection][planner].
-2. **Read the two three-point DFTs.** The first group takes samples `0, 2, 4`. The second takes `1, 3, 5`. Their local bin-1 values are `3` and `3 exp(iπ/3)`. Each odd-indexed sample is the corresponding even-indexed sample rotated by `π/3`. [First radix-3 stage][three].
-3. **Combine the groups.** For this bin, the next stage multiplies the second value by the twiddle factor `exp(−iπ/3)`. The two values are now both 3. The radix-2 sum gives 6 and the difference gives 0. The forward routine then scales by `2/N`, so the peak has value 2. [Radix-2 combination][two] · [Forward scaling][fscale].
-4. **Read the bins in frequency order.** Write the natural bin index as `k = a + 3b`, with `a` from 0 to 2 and `b` from 0 to 1. Its raw slot is `2a + b`. Bin 1 therefore lives in slot 2. `fun_inverse_table_FFT` gathers raw slots `0, 2, 4, 1, 3, 5` into natural order. It builds this map from the stage list and copies the complex values through a temporary array. [Index permutation][perm].
-5. **Recover the input.** Apply the inverse FFT to the ordered spectrum, then apply the permutation again. Sample 0 comes back to `1 + 0i` within floating-point rounding.
+In radix 3, label the three weighted inputs `a`, `b` and `c`. The first row adds all three. The second row reads `a + z[1]*b + z[2]*c`. In the third row, the weights on `b` and `c` exchange places. Radix 5 lays out all five output rows in the same way. Read across a row to see which input contributes to one output. Read down a column to see how one input contributes to all outputs. [Three output rows](./universal_mixed_radix_fft_ifft_max_radix_97.cpp#L2036-L2063) · [Five output rows](./universal_mixed_radix_fft_ifft_max_radix_97.cpp#L2109-L2148).
 
-To reproduce the trace, replace the demonstration `main()` in a working copy of the v2 file with this one. Set a breakpoint before and after the first permutation to see the peak move.
+The code has dedicated butterflies for radices 2, 3, 4, 5, 7 and 11. For larger supported primes through 97 the source gives the complete calculation as nested loops. In the first-stage generic kernel, fix `i9` at one output and follow `j9` through the inputs. Each iteration adds `z[i9*j9] * tmp1[j9]` to that output. This is the row you just read in radix 3, now generated one term at a time. [Generic butterfly](./universal_mixed_radix_fft_ifft_max_radix_97.cpp#L2261-L2300).
+
+## Follow six samples through the stages and the permutation
+
+Take `N = 6`, `fi = 0` and one turn around the unit circle, `x[n] = exp(2πin/6)`. This signal has one frequency, so its peak gives you a marker to follow through the array.
+
+1. **Find the groups.** `radix_base` records stages 3 and 2. The first stride is `N / stg[1] = 2`. With `i = 0` the radix-3 butterfly reads slots 0, 2, 4. With `i = 1` it reads 1, 3, 5. [Planner](./universal_mixed_radix_fft_ifft_max_radix_97.cpp#L1815-L2009) · [First-stage stride](./universal_mixed_radix_fft_ifft_max_radix_97.cpp#L1061-L1078).
+2. **Follow one output from each group.** In the even group, the three input angles are 0°, 120° and 240°. The second output row cancels those angles with its three weights, giving `1 + 1 + 1 = 3`. Each odd-group input starts 60° farther around the circle, so that row gives `3 exp(iπ/3)`. The two results land in slots 2 and 3.
+3. **Combine the groups.** The next radix-2 butterfly multiplies the odd-group value by `exp(−iπ/3)`. Its two inputs are now 3 and 3. It writes their sum, 6, into slot 2 and their difference, 0, into slot 3. The final forward scale `2/6` leaves a peak of 2 in slot 2. [Radix-2 combination](./universal_mixed_radix_fft_ifft_max_radix_97.cpp#L1319-L1358).
+4. **Put the bins in order.** Stop in `fun_inverse_table_FFT`. It initializes `tab8` and `tab9` with the indices, then traverses the stage list backwards to build the map. The line `tab11[i] = tab[tab8[i]]` reads the old slot for each new position. A final loop copies the temporary buffer back, so all reads see the original values. [Permutation and copy](./universal_mixed_radix_fft_ifft_max_radix_97.cpp#L1738-L1812).
+
+| Natural bin `i` | 0 | 1 | 2 | 3 | 4 | 5 |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Read raw slot `tab8[i]` | 0 | **2** | 4 | 1 | 3 | 5 |
+| Ordered spectrum, up to rounding | 0 | **2** | 0 | 0 | 0 | 0 |
+
+Read the bold column from top to bottom. To fill natural bin 1, the program reads old slot 2 and finds the peak there. Its value stays 2 during the copy. If you run the inverse on the ordered spectrum, call the permutation once more after the inverse to read the reconstructed samples in time order.
+
+To reproduce this trace, use this `main()` in a study copy of the forward/inverse demonstrator. Inspect `x[2]` just before the first permutation and `x[1]` just after it.
 
 ```cpp
 int main() {
@@ -46,21 +68,16 @@ int main() {
 }
 ```
 
-## Length, phase and normalization
+## Run the supplied demo
 
-The supplied demo uses `N = 120` and prints stages `5 × 4 × 3 × 2`. For `int N > 1`, the planner can factor any length whose prime factors are all at most 97 and exclude 11. The planner also groups pairs of factors of 2 into radix 4. For example, `221 = 17 × 13` works. The radix-11 routines and the missing planner branch are documented below. [Demo length][demo] · [Planner][planner].
+The forward/inverse demo sets `N = 2*3*4*5`. The planner selects 5, 4, 3 and 2 in that order. Build with debug symbols and step from the first radix-5 stage to the next butterfly. The following PowerShell commands run the supplied `main` in its own output directory for `1.txt` and `2.txt`.
 
-For a supported length and phase `φ = fi` in radians, the ordered forward spectrum and its matching inverse are
-
-$$
-X[k]=\frac{2}{N}e^{-i\varphi}\sum_{n=0}^{N-1}x[n]e^{-2\pi i kn/N},
-\qquad
-x[n]=\frac{1}{2}e^{+i\varphi}\sum_{k=0}^{N-1}X[k]e^{+2\pi i kn/N}.
-$$
-
-With `fi = 0`, compare this spectrum against `(2.0 / N) * numpy.fft.fft(x)`. The two multipliers in the C++ pair have product `1/N`, so the round trip has unit gain. A constant unit input gives `X[0] = 2`. To teach the common unscaled-forward convention, use a forward multiplier of 1 in both the FFT and reference DFT and an inverse multiplier of `1/N`. [DFT scaling][dftscale] · [Inverse scaling][iscale] · [NumPy conventions][numpy].
-
-`fi` rotates every forward bin by the **same angle**. A circular delay of `d` samples calls for the bin-dependent multiplier `exp(−2πikd/N)`. One way to see the difference is to compare the rotations at bins 1 and 2. [Forward phase][phase] · [Inverse phase][iphase].
+```powershell
+g++ -std=c++17 -O0 -g -DNO_PAUSE universal_mixed_radix_fft_ifft_max_radix_97.cpp -o fft-demo.exe
+New-Item -ItemType Directory -Force fft-demo-output | Out-Null
+Push-Location fft-demo-output
+try { ..\fft-demo.exe } finally { Pop-Location }
+```
 
 ## From a bin number to hertz
 
@@ -85,76 +102,16 @@ For `Fs = 22000 Hz` and `N = 32768`, use the unrounded spacing `0.67138671875 Hz
 | 9 | 6.04248046875 Hz |
 | 30 | 20.1416015625 Hz |
 
-## Experiments and applications
+## Author and study materials
 
-- **Find two tones in audio or vibration data.** At `Fs = 1200 Hz`, a 120-sample record has 10 Hz bin spacing. Generate a real 50 Hz cosine and add a 180 Hz cosine of amplitude 0.4. The positive peaks are in bins 5 and 18. The corresponding negative-frequency bins are 115 and 102.
-- **Filter and reconstruct.** In the same example, set bins 18 and 102 to zero after the forward permutation. Run the iFFT and its permutation. Compare each recovered sample with the original 50 Hz cosine. This shows why both members of a conjugate pair matter for real signals.
-- **Study the cost of a stage.** A generic radix-`r` stage evaluates `N/r` small DFTs, each with `r` outputs and `r` terms per output. Its arithmetic cost is `O(Nr)`. Keeping radices bounded gives the familiar `O(N log N)` bound across the FFT stages. The demo also runs a quadratic reference DFT and quadratic comparisons, so timing the whole program measures those as well. [Generic kernel][generic] · [Reference DFT][dft].
+universal mixed radix fast fourier transform FFT c++ source code radix-2 radix-3 radix-4 radix-5 radix-7 radix-11 created 29.6.2017
 
-## Run the supplied demo
+Historical array declaration: `double (*tab)[10];`
 
-The following commands run from the repository root in PowerShell with MinGW-w64 GCC. `-O0 -g` keeps the steps easy to inspect in a debugger. `-DNO_PAUSE` disables the interactive pauses. Run in a scratch directory because the demo opens `1.txt` and `2.txt` for writing. It generates its own signal. The separate read of `11.txt` fills a table unused by the transforms. [Demo file handling][files].
+author copyright marcin matysek (r)ewertyn.PL
 
-```powershell
-g++ -std=gnu++17 -O0 -g -DNO_PAUSE "universal mixed radix iFFT radix-2 to 97 v2.cpp" -o fft-demo.exe
-New-Item -ItemType Directory -Force fft-demo-output | Out-Null
-Push-Location fft-demo-output
-try { ..\fft-demo.exe } finally { Pop-Location }
-```
+[marcin.rewertyn@gmail.com](mailto:marcin.rewertyn@gmail.com)
 
-## Known issues in the v2 source
+open-source
 
-| Where | What happens and how to address it |
-| --- | --- |
-| [`radix_base`, lines 1891–1902][missing11] | The divisor list jumps from 13 to 7, although the FFT contains radix-11 branches. Lengths 11, 22 and 121 are rejected. Add 11 to the planner and exercise both a single radix-11 stage and a mixed length. |
-| [Planner failure][unsupported], [forward scaling][fscale] and [inverse scaling][iscale] | An unsupported length prints a message and returns zero stages. The FFT skips its butterflies but still multiplies the input by `2/N`. The inverse still multiplies by `0.5`. For a unit impulse at index 0 with `N = 11`, the direct DFT gives `2/11` in every bin. The FFT gives zero in bin 1. Return an explicit failure before changing the buffer. |
-| [Stage buffer][stagebuf] and [factorization loop][zero] | For `N = 0`, `fmod(0, 97)` stays zero and the loop writes past the 100-element stage buffer. Validate the length before allocation or factorization. Also handle `N = 1` explicitly if phase is enabled. With zero stages the FFT omits the phase rotation that its reference DFT applies. |
-| [Reference DFT, lines 499–500][dftangle] | `i*j` is evaluated as an `int` before the angle becomes floating point. With 32-bit `int`, the product can overflow starting at `N = 46342`. Widen an operand before multiplying. |
-| [Forward comparison][check] and [inverse comparison][icheck] | The demo counts matches between any pair of indices. Equal values and permuted bins can pass, and the forward threshold is only `N/2` matches. Compare complex values at the same index and report the maximum absolute error for both the spectrum and the reconstructed samples. |
-| [Stream close][close] and [later write][write] | `main()` closes `file3` before the inverse diagnostic writes to it. Those lines appear on the console but are lost from `1.txt`. Close the stream after the last write. |
-| [Windows header][header] and [runtime-sized arrays][vla] | The file includes `conio.h` and uses arrays such as `w[flag1]`. MinGW-w64 GCC 15.1 compiled the GNU++17 build. Strict `-std=c++17 -pedantic-errors` rejected the arrays in all four generic kernels. Removing the unused header and using standard storage would make the example easier to build on other platforms. |
-
-The three entries in `BUGS.txt` are historical. The v2 source already uses `delete[] tab2` in the DFT and `w[3]` for the fourth radix-5 input in both directions. [Bug history](./BUGS.txt) · [DFT deletion][fixeddelete] · [Forward weight][fixed5] · [Inverse weight][ifixed5].
-
-**Numerical check.** On Windows with GCC 15.1, the ordered FFT was compared against an independent direct DFT using deterministic complex samples at `fi = 0` and `fi = 0.37`. The check covered 84 accepted lengths from 2 to 9409, every bin for tested lengths up to 600 and 11 selected bins for each larger length. The largest checked forward error was below `2.1e-14`. The inverse round trip was checked at every sample, with maximum error below `9.7e-14`.
-
-## Worksheets and license
-
-The original worksheets let students follow the calculations cell by cell. [Four inverse-transform methods in OpenOffice][ods].
-
-The repository includes the [MIT license](./LICENSE) and [the author's additional notices](./COPYING.txt).
-
-[v2]: ./universal%20mixed%20radix%20iFFT%20radix-2%20to%2097%20v2.cpp
-[paper]: https://doi.org/10.1090/S0025-5718-1965-0178586-1
-[numpy]: https://numpy.org/doc/stable/reference/routines.fft.html#normalization
-[ods]: ./special/inverse%20fourier%20transform%20iDFT%20ifft%204%20methods%20in%20open%20office%20%20%20something%20extra.ods
-[oldods]: http://www.mediafire.com/file/hyz4dbski4w00pb/inverse+fourier+transform+iDFT+ifft+4+methods+in+open+office+++something+extra.ods
-[xlsx]: http://www.mediafire.com/file/59bpnci966ulec9/DFT+FFT+RADIX-2+DIT+algorytm+Transformacja+Fouriera+analitycznie+v3.4.xlsx
-[five]: ./universal%20mixed%20radix%20iFFT%20radix-2%20to%2097%20v2.cpp#L2084-L2089
-[generic]: ./universal%20mixed%20radix%20iFFT%20radix-2%20to%2097%20v2.cpp#L1627-L1679
-[planner]: ./universal%20mixed%20radix%20iFFT%20radix-2%20to%2097%20v2.cpp#L1765-L1951
-[three]: ./universal%20mixed%20radix%20iFFT%20radix-2%20to%2097%20v2.cpp#L1980-L2007
-[two]: ./universal%20mixed%20radix%20iFFT%20radix-2%20to%2097%20v2.cpp#L1272-L1308
-[fscale]: ./universal%20mixed%20radix%20iFFT%20radix-2%20to%2097%20v2.cpp#L1238-L1247
-[perm]: ./universal%20mixed%20radix%20iFFT%20radix-2%20to%2097%20v2.cpp#L1690-L1761
-[demo]: ./universal%20mixed%20radix%20iFFT%20radix-2%20to%2097%20v2.cpp#L148-L152
-[dftscale]: ./universal%20mixed%20radix%20iFFT%20radix-2%20to%2097%20v2.cpp#L506-L513
-[iscale]: ./universal%20mixed%20radix%20iFFT%20radix-2%20to%2097%20v2.cpp#L2968-L2977
-[phase]: ./universal%20mixed%20radix%20iFFT%20radix-2%20to%2097%20v2.cpp#L1956-L1969
-[iphase]: ./universal%20mixed%20radix%20iFFT%20radix-2%20to%2097%20v2.cpp#L3417-L3430
-[dft]: ./universal%20mixed%20radix%20iFFT%20radix-2%20to%2097%20v2.cpp#L484-L514
-[files]: ./universal%20mixed%20radix%20iFFT%20radix-2%20to%2097%20v2.cpp#L125-L141
-[missing11]: ./universal%20mixed%20radix%20iFFT%20radix-2%20to%2097%20v2.cpp#L1891-L1902
-[unsupported]: ./universal%20mixed%20radix%20iFFT%20radix-2%20to%2097%20v2.cpp#L1927-L1951
-[stagebuf]: ./universal%20mixed%20radix%20iFFT%20radix-2%20to%2097%20v2.cpp#L535-L541
-[zero]: ./universal%20mixed%20radix%20iFFT%20radix-2%20to%2097%20v2.cpp#L1765-L1782
-[dftangle]: ./universal%20mixed%20radix%20iFFT%20radix-2%20to%2097%20v2.cpp#L491-L501
-[check]: ./universal%20mixed%20radix%20iFFT%20radix-2%20to%2097%20v2.cpp#L281-L313
-[icheck]: ./universal%20mixed%20radix%20iFFT%20radix-2%20to%2097%20v2.cpp#L443-L456
-[close]: ./universal%20mixed%20radix%20iFFT%20radix-2%20to%2097%20v2.cpp#L403-L410
-[write]: ./universal%20mixed%20radix%20iFFT%20radix-2%20to%2097%20v2.cpp#L450-L457
-[header]: ./universal%20mixed%20radix%20iFFT%20radix-2%20to%2097%20v2.cpp#L28-L35
-[vla]: ./universal%20mixed%20radix%20iFFT%20radix-2%20to%2097%20v2.cpp#L1627-L1631
-[fixeddelete]: ./universal%20mixed%20radix%20iFFT%20radix-2%20to%2097%20v2.cpp#L507-L513
-[fixed5]: ./universal%20mixed%20radix%20iFFT%20radix-2%20to%2097%20v2.cpp#L2069-L2080
-[ifixed5]: ./universal%20mixed%20radix%20iFFT%20radix-2%20to%2097%20v2.cpp#L3530-L3541
+[Earlier source versions](./archieve) · [Bug history](./BUGS.txt) · [Four inverse-transform methods in OpenOffice](./special/inverse%20fourier%20transform%20iDFT%20ifft%204%20methods%20in%20open%20office%20%20%20something%20extra.ods) · [MIT license](./LICENSE) · [Additional notices](./COPYING.txt).
